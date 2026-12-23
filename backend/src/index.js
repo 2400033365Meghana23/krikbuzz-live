@@ -2,9 +2,10 @@
 // Responsibilities:
 //   1. Load environment variables from backend/.env.
 //   2. Configure Express middleware (CORS, JSON body parsing).
-//   3. Mount API routes (/api/health, /api/auth).
-//   4. Initialize the PostgreSQL schema and seed the 'demo' match.
-//   5. Start the HTTP server on PORT (default 4000).
+//   3. Mount API routes (/api/health, /api/auth, /api/matches).
+//   4. Attach the native WebSocket hub (`ws`) at /ws?matchId=<id>&since=<seq>.
+//   5. Initialize the PostgreSQL schema and seed the 'demo' match.
+//   6. Start the always-live 'demo' ball simulator and listen on PORT (default 4000).
 
 require('dotenv').config();
 
@@ -15,6 +16,9 @@ const cors = require('cors');
 const { initDb } = require('./db/init');
 const healthRouter = require('./routes/health');
 const authRouter = require('./routes/auth');
+const matchesRouter = require('./routes/matches');
+const { attachWsHub } = require('./services/wsHub');
+const { startDemoSimulator, stopDemoSimulator } = require('./services/simulator');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 4000;
@@ -28,6 +32,7 @@ app.use(express.json());
 // Mount feature routers.
 app.use('/api/health', healthRouter);
 app.use('/api/auth', authRouter);
+app.use('/api/matches', matchesRouter);
 
 // Catch-all handler for unknown routes.
 app.use((req, res) => {
@@ -40,8 +45,20 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-// Wrap Express in a Node http.Server so a WebSocket server (ws) can share the same port later.
+// Wrap Express in a Node http.Server so the WebSocket server (ws) shares the exact same port.
 const server = http.createServer(app);
+attachWsHub(server);
+
+// Cleanly stop the background simulator timer on process exit signals.
+function shutdown(signal) {
+  console.log(`Received ${signal}, shutting down gracefully...`);
+  stopDemoSimulator();
+  server.close(() => {
+    process.exit(0);
+  });
+}
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 async function startServer() {
   try {
@@ -50,6 +67,8 @@ async function startServer() {
 
     server.listen(PORT, () => {
       console.log(`Krikbuzz Live backend listening on http://localhost:${PORT}`);
+      // Start emitting realistic deliveries every 3 seconds for match 'demo'.
+      startDemoSimulator(3000);
     });
   } catch (err) {
     console.error('Failed to start server:', err);
