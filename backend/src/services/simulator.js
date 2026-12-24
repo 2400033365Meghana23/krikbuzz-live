@@ -8,6 +8,7 @@
 const pool = require('../db/pool');
 const { getMatchScorecard } = require('./scorecard');
 const { broadcastBall } = require('./wsHub');
+const { scoreCompletedOvers } = require('./predictions');
 
 const DEMO_MATCH_ID = 'demo';
 const OVERS_PER_INNINGS = 20;
@@ -232,6 +233,13 @@ async function simulateNextBall(matchId) {
 
     // Broadcast AFTER commit so reconnecting clients querying Postgres can always see this seq.
     broadcastBall(matchId, insertedBall);
+
+    // Automatically score predictions whenever a delivery finishes an over (or ends the innings).
+    try {
+      await scoreCompletedOvers(matchId);
+    } catch (scoreErr) {
+      console.error(`Failed to score completed overs for '${matchId}':`, scoreErr.message);
+    }
 
     return insertedBall;
   });

@@ -2,7 +2,7 @@
 // Responsibilities:
 //   1. Load environment variables from backend/.env.
 //   2. Configure Express middleware (CORS, JSON body parsing).
-//   3. Mount API routes (/api/health, /api/auth, /api/matches).
+//   3. Mount API routes (/api/health, /api/auth, /api/matches, /predictions, /leaderboard, /chat).
 //   4. Attach the native WebSocket hub (`ws`) at /ws?matchId=<id>&since=<seq>.
 //   5. Initialize the PostgreSQL schema and seed the 'demo' match.
 //   6. Start the always-live 'demo' ball simulator and listen on PORT (default 4000).
@@ -17,6 +17,8 @@ const { initDb } = require('./db/init');
 const healthRouter = require('./routes/health');
 const authRouter = require('./routes/auth');
 const matchesRouter = require('./routes/matches');
+const predictionsRouter = require('./routes/predictions');
+const chatRouter = require('./routes/chat');
 const { attachWsHub } = require('./services/wsHub');
 const { startDemoSimulator, stopDemoSimulator } = require('./services/simulator');
 
@@ -33,6 +35,8 @@ app.use(express.json());
 app.use('/api/health', healthRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/matches', matchesRouter);
+app.use('/api/matches', predictionsRouter);
+app.use('/api/matches', chatRouter);
 
 // Catch-all handler for unknown routes.
 app.use((req, res) => {

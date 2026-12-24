@@ -116,6 +116,41 @@ function broadcastBall(matchId, ballRow) {
 }
 
 /**
+ * Converts a PostgreSQL `chat_messages` row into the canonical WebSocket chat frame.
+ */
+function formatChatFrame(chatRow) {
+  return {
+    type: 'chat',
+    id: Number(chatRow.id),
+    matchId: chatRow.match_id,
+    user_id: chatRow.user_id,
+    user_name: chatRow.user_name,
+    text: chatRow.text,
+    created_at: chatRow.created_at,
+  };
+}
+
+/**
+ * Broadcasts a newly persisted chat message immediately to every subscriber of `matchId`.
+ * Chat frames bypass `client.lastSentSeq` because sequence tracking applies strictly to balls.
+ */
+function broadcastChat(matchId, chatRow) {
+  const set = matchClients.get(matchId);
+  if (!set || set.size === 0) {
+    return;
+  }
+
+  const payload = JSON.stringify(formatChatFrame(chatRow));
+
+  for (const client of set) {
+    if (client.ws.readyState !== WebSocket.OPEN) {
+      continue;
+    }
+    client.ws.send(payload);
+  }
+}
+
+/**
  * Attaches the native WebSocket server to the existing Node http.Server at `/ws`.
  * Clients connect with: ws://<host>/ws?matchId=<id>&since=<seq>
  */
@@ -206,5 +241,7 @@ function attachWsHub(server) {
 module.exports = {
   attachWsHub,
   broadcastBall,
+  broadcastChat,
   formatBallFrame,
+  formatChatFrame,
 };
