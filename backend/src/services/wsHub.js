@@ -151,6 +151,33 @@ function broadcastChat(matchId, chatRow) {
 }
 
 /**
+ * Broadcasts an asynchronous AI commentary upgrade for an already-sent ball.
+ * Sent as `type: "commentary"` so clients update that ball's text in place
+ * without duplicating the delivery or disturbing `client.lastSentSeq`.
+ */
+function broadcastCommentary(matchId, { seq, commentary, source = 'gemini' }) {
+  const set = matchClients.get(matchId);
+  if (!set || set.size === 0) {
+    return;
+  }
+
+  const payload = JSON.stringify({
+    type: 'commentary',
+    matchId,
+    seq: Number(seq),
+    commentary,
+    source,
+  });
+
+  for (const client of set) {
+    if (client.ws.readyState !== WebSocket.OPEN) {
+      continue;
+    }
+    client.ws.send(payload);
+  }
+}
+
+/**
  * Attaches the native WebSocket server to the existing Node http.Server at `/ws`.
  * Clients connect with: ws://<host>/ws?matchId=<id>&since=<seq>
  */
@@ -242,6 +269,7 @@ module.exports = {
   attachWsHub,
   broadcastBall,
   broadcastChat,
+  broadcastCommentary,
   formatBallFrame,
   formatChatFrame,
 };

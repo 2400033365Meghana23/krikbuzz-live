@@ -9,6 +9,7 @@ const pool = require('../db/pool');
 const { getMatchScorecard } = require('./scorecard');
 const { broadcastBall } = require('./wsHub');
 const { scoreCompletedOvers } = require('./predictions');
+const { enrichBallCommentaryAsync } = require('./ai');
 
 const DEMO_MATCH_ID = 'demo';
 const OVERS_PER_INNINGS = 20;
@@ -233,6 +234,12 @@ async function simulateNextBall(matchId) {
 
     // Broadcast AFTER commit so reconnecting clients querying Postgres can always see this seq.
     broadcastBall(matchId, insertedBall);
+
+    // Trigger non-blocking AI commentary enrichment AFTER broadcasting the ball so neither
+    // the simulator loop nor WebSocket delivery ever waits on Gemini latency.
+    getMatchScorecard(matchId, insertedBall.innings)
+      .then((latestScorecard) => enrichBallCommentaryAsync(matchId, insertedBall, latestScorecard))
+      .catch(() => {});
 
     // Automatically score predictions whenever a delivery finishes an over (or ends the innings).
     try {

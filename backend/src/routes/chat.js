@@ -1,5 +1,6 @@
 // Fan chat route with sliding-window rate limiting and AI moderation.
 // Mounted at /api/matches in src/index.js:
+//   - GET  /api/matches/:id/chat?limit=50
 //   - POST /api/matches/:id/chat
 
 const express = require('express');
@@ -56,6 +57,38 @@ function checkRateLimit(matchId, userId, now = Date.now()) {
 
   return { allowed: true, retryAfterSeconds: 0 };
 }
+
+// GET /api/matches/:id/chat?limit=50
+// Loads recent persisted chat messages in chronological order for initial UI hydration.
+router.get('/:id/chat', async (req, res, next) => {
+  try {
+    const matchId = req.params.id;
+    const rawLimit = Number(req.query.limit);
+    const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 50;
+
+    const matchCheck = await pool.query('SELECT id FROM matches WHERE id = $1', [matchId]);
+    if (matchCheck.rows.length === 0) {
+      return res.status(404).json({ error: `Match '${matchId}' not found` });
+    }
+
+    const result = await pool.query(
+      `SELECT id, match_id, user_id, user_name, text, created_at
+       FROM (
+         SELECT id, match_id, user_id, user_name, text, created_at
+         FROM chat_messages
+         WHERE match_id = $1
+         ORDER BY created_at DESC, id DESC
+         LIMIT $2
+       ) recent
+       ORDER BY created_at ASC, id ASC`,
+      [matchId, limit]
+    );
+
+    return res.json({ messages: result.rows });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // POST /api/matches/:id/chat
 // Requires Bearer auth, enforces 5 msgs / 10s / user / match, moderates via Gemini (with fallback),
