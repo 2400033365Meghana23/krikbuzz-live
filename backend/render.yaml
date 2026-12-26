@@ -1,0 +1,23 @@
+# Render Blueprint for Krikbuzz Live backend (Node.js + Express + ws).
+# Deploy by connecting this repo in Render and setting the secret env vars in the dashboard.
+services:
+  - type: web
+    name: krikbuzz-live-backend
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: 4000
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.0-flash
